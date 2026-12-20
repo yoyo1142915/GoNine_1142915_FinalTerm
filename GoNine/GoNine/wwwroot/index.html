@@ -19,8 +19,8 @@
     <h1>1142915+FinalTerm<small>九路圍棋 · NEON GO 9×9</small></h1>
 
     <div class="players">
-      <div class="pcard" id="pB"><i class="orb b"></i><div><b>黑方</b><span id="capB">提子 0</span></div></div>
-      <div class="pcard" id="pW"><i class="orb w"></i><div><b>白方</b><span id="capW">提子 0</span></div></div>
+      <div class="pcard" id="pB"><i class="orb b"></i><div><b>黑方 · 玩家</b><span id="capB">提子 0</span></div></div>
+      <div class="pcard" id="pW"><i class="orb w"></i><div><b>白方 · 電腦</b><span id="capW">提子 0</span></div></div>
     </div>
 
     <div id="status">黑方落子</div>
@@ -31,8 +31,9 @@
       <button class="neon c3" id="bPass">虛手 Pass</button>
       <button class="neon c4" id="bScore">計分</button>
       <button class="neon c5" id="bSnd">音效:開</button>
+      <button class="neon c3" id="bMus">音樂:開</button>
       <button class="neon c6" id="bHelp">新手教學</button>
-      <button class="neon c1 wide" id="bReplay" disabled>棋譜回放</button>
+      <button class="neon c1" id="bReplay" disabled>棋譜回放</button>
     </div>
 
     <div class="btns" id="scoreRow" hidden>
@@ -75,6 +76,7 @@
 
 <script src="js/engine.js"></script>
 <script src="js/audio.js"></script>
+<script src="js/ai.js"></script>
 <script src="js/main.js"></script>
 </body>
 </html>
