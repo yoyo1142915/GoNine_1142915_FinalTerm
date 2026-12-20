@@ -20,6 +20,90 @@ const Snd = (function () {
       for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
     }
     if (ctx.state === 'suspended') ctx.resume();
+    if (musicOn && !musicTimer) startMusic();
+  }
+
+
+  /* ================= 背景音樂(程式即時合成的氛圍電子樂) ================= */
+  let musicOn = true, musicGain = null, delayIn = null, musicTimer = 0, nextT = 0, chordIdx = 0;
+  const BEAT = 60 / 66, CHORD = BEAT * 4;
+  // [低音, 和弦音...](MIDI):Am F C G Am F Dm E
+  const PROG = [[45, 57, 60, 64], [41, 53, 57, 60], [48, 60, 64, 67], [43, 55, 59, 62],
+                [45, 57, 60, 64], [41, 53, 57, 60], [38, 50, 53, 57], [40, 52, 56, 59]];
+  const mtof = (m) => 440 * Math.pow(2, (m - 69) / 12);
+
+  function musicSetup() {
+    if (musicGain) return;
+    musicGain = ctx.createGain();
+    musicGain.gain.value = 0.0001;
+    musicGain.connect(master);
+    // 回聲,讓琶音有空間感
+    delayIn = ctx.createGain();
+    const dl = ctx.createDelay(1.0), fb = ctx.createGain(), wet = ctx.createGain();
+    dl.delayTime.value = BEAT * 0.75; fb.gain.value = 0.38; wet.gain.value = 0.5;
+    delayIn.connect(dl); dl.connect(fb); fb.connect(dl); dl.connect(wet); wet.connect(musicGain);
+  }
+
+  function note(type, f, t, dur, vol, att, dest, filt) {
+    const o = ctx.createOscillator(); o.type = type; o.frequency.value = f;
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(vol, t + att);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    let n = o;
+    if (filt) { const fl = ctx.createBiquadFilter(); fl.type = 'lowpass'; fl.frequency.value = filt; o.connect(fl); n = fl; }
+    n.connect(g); g.connect(dest);
+    o.start(t); o.stop(t + dur + 0.05);
+  }
+
+  function scheduleChord(t, idx) {
+    const ch = PROG[idx % PROG.length], bass = ch[0], tri = ch.slice(1);
+    // 低音
+    note('sine', mtof(bass), t, CHORD * 0.98, 0.16, 0.25, musicGain);
+    note('triangle', mtof(bass + 12), t, CHORD * 0.9, 0.04, 0.3, musicGain, 600);
+    // 厚實的合成器鋪底(略微失諧的鋸齒波 + 低通)
+    for (const m of tri) {
+      for (const dt of [-0.004, 0.004]) {
+        note('sawtooth', mtof(m) * (1 + dt), t, CHORD + 0.7, 0.028, 1.3, musicGain, 1000);
+      }
+    }
+    // 琶音
+    const pat = [0, 1, 2, 1, 2, 0, 2, 1];
+    for (let k = 0; k < 8; k++) {
+      if (k % 4 === 3 && (idx + k) % 3 === 0) continue;      // 留點空隙
+      const m = tri[pat[k]] + 12 + (k === 6 ? 12 : 0);
+      const tt = t + k * BEAT / 2;
+      note('triangle', mtof(m), tt, 0.7, 0.05, 0.02, musicGain);
+      note('sine', mtof(m), tt, 0.7, 0.05, 0.02, delayIn);
+    }
+    // 輕輕的脈衝感
+    for (let k = 0; k < 4; k++) note('sine', 55, t + k * BEAT, 0.18, 0.1, 0.005, musicGain);
+  }
+
+  function musicTick() {
+    while (nextT < ctx.currentTime + 2.5) { scheduleChord(nextT, chordIdx++); nextT += CHORD; }
+  }
+  function startMusic() {
+    if (!ctx || !musicOn) return;
+    musicSetup();
+    const t = ctx.currentTime;
+    musicGain.gain.cancelScheduledValues(t);
+    musicGain.gain.setValueAtTime(Math.max(musicGain.gain.value, 0.0001), t);
+    musicGain.gain.exponentialRampToValueAtTime(0.55, t + 2.5);
+    if (!musicTimer) {
+      nextT = t + 0.15; chordIdx = 0;
+      musicTick();
+      musicTimer = setInterval(musicTick, 400);
+    }
+  }
+  function stopMusic() {
+    if (musicTimer) { clearInterval(musicTimer); musicTimer = 0; }
+    if (musicGain) {
+      const t = ctx.currentTime;
+      musicGain.gain.cancelScheduledValues(t);
+      musicGain.gain.setValueAtTime(Math.max(musicGain.gain.value, 0.0001), t);
+      musicGain.gain.exponentialRampToValueAtTime(0.0001, t + 0.4);
+    }
   }
 
   const ok = () => ctx && !muted;
@@ -67,6 +151,13 @@ const Snd = (function () {
     init,
     get muted() { return muted; },
     toggle() { muted = !muted; if (!muted) init(); return muted; },
+    get musicOn() { return musicOn; },
+    musicToggle() {
+      musicOn = !musicOn;
+      init();
+      if (musicOn) startMusic(); else if (ctx) stopMusic();
+      return musicOn;
+    },
 
     /** 落子:低頻沉穩擊球 + 短促掃描音 */
     place() {

@@ -476,9 +476,12 @@
   /* ============================================================
      遊戲流程
      ============================================================ */
-  function playAt(x, y) {
-    if (busy || phase !== 'playing' || replay) return;
-    const s = cur(), r = Engine.tryMove(s.board, x, y, s.turn, s.ko);
+  /** byAI=true 代表電腦(白棋)落子;玩家只能在輪到黑棋時下 */
+  function playAt(x, y, byAI) {
+    if ((busy && !byAI) || phase !== 'playing' || replay) return;
+    const s = cur();
+    if (!byAI && s.turn !== 1) return;
+    const r = Engine.tryMove(s.board, x, y, s.turn, s.ko);
     if (!r.ok) { illegal(x, y, r.reason); return; }
     Snd.init();
     const t = now(), i = y * N + x, color = s.turn;
@@ -503,12 +506,14 @@
       ns.caps[color] += r.captured.length;
       hist.push(ns); pend = null; dying = []; busy = false;
       updateUI();
+      maybeAI();
     });
     updateUI();
   }
 
-  function playPass() {
-    if (busy || phase !== 'playing' || replay) return;
+  function playPass(byAI) {
+    if ((busy && !byAI) || phase !== 'playing' || replay) return;
+    if (!byAI && cur().turn !== 1) return;
     Snd.init();
     const s = cur();
     hist.push({
@@ -518,6 +523,21 @@
     Snd.pass();
     if (cur().passes >= 2) enterScoring();
     updateUI();
+    if (phase === 'playing') maybeAI();
+  }
+
+  /* ---------- 電腦(白棋)回合 ---------- */
+  function maybeAI() {
+    if (phase !== 'playing' || replay || cur().turn !== 2) return;
+    busy = true; updateUI();                       // 思考中:鎖住玩家操作
+    after(0.55, aiTurn);
+  }
+  function aiTurn() {
+    busy = false;
+    const s = cur();
+    if (phase !== 'playing' || s.turn !== 2) { updateUI(); return; }
+    const mv = GoAI.choose(s.board, 2, s.ko, s.last, s.passes === 1);
+    if (mv.pass) playPass(true); else playAt(mv.x, mv.y, true);
   }
 
   function enterScoring() {
@@ -540,6 +560,7 @@
   function undo() {
     if (busy || replay || phase === 'over' || hist.length <= 1) return;
     hist.pop();
+    if (hist.length > 1 && cur().turn === 2) hist.pop();     // 一次退回到玩家的回合
     if (phase === 'scoring') { phase = 'playing'; dead = new Set(); sc = null; }
     stoneAnim = {}; Snd.undo(); updateUI();
   }
@@ -632,7 +653,7 @@
   function exportSGF() {
     const last = cur(); let res = '';
     if (phase === 'over' && sc) { const d = sc.black - sc.white; res = `RE[${d > 0 ? 'B' : 'W'}+${fmt(Math.abs(d))}]`; }
-    let s = `(;GM[1]FF[4]SZ[9]KM[${KOMI}]PB[Black]PW[White]AP[1142915+FinalTerm]${res}`;
+    let s = `(;GM[1]FF[4]SZ[9]KM[${KOMI}]PB[Player]PW[Computer]AP[1142915+FinalTerm]${res}`;
     for (let k = 1; k < hist.length; k++) {
       const m = hist[k].move, c = m.color === 1 ? 'B' : 'W';
       s += `;${c}[${m.pass ? '' : String.fromCharCode(97 + (m.i % N)) + String.fromCharCode(97 + ((m.i / N) | 0))}]`;
@@ -666,7 +687,7 @@
     if (replay) {
       msg = `棋譜回放:第 ${replay.idx} / ${hist.length - 1} 手` + (replay.idx ? moveText(st).replace('上一手', '本手') : '(開局)');
     } else if (phase === 'playing') {
-      msg = `${st.turn === 1 ? '黑' : '白'}方落子` + moveText(st);
+      msg = (st.turn === 1 ? '輪到你(黑方)落子' : '白方(電腦)思考中…') + moveText(st);
       if (st.passes === 1) msg += '(對方虛手,若你也虛手即結束對局)';
     } else if (phase === 'scoring') {
       msg = `雙方連續虛手。點選棋盤上的死子來標記/取消,再按「確認計分」。目前 黑 ${fmt(sc.black)} : 白 ${fmt(sc.white)}`;
@@ -677,7 +698,7 @@
     $('#status').textContent = msg;
 
     $('#bUndo').disabled = busy || !!replay || phase === 'over' || hist.length <= 1;
-    $('#bPass').disabled = busy || !!replay || phase !== 'playing';
+    $('#bPass').disabled = busy || !!replay || phase !== 'playing' || st.turn !== 1;
     $('#bScore').disabled = busy;
     $('#bReplay').disabled = phase !== 'over' || !!replay;
     $('#scoreRow').hidden = phase !== 'scoring' || !!replay;
@@ -714,7 +735,7 @@
     if (!force && hover && hover.i === i && hover.ver === ver) return;
     let legal = false;
     if (phase === 'playing' && !busy && !replay) {
-      const s = cur(); legal = Engine.tryMove(s.board, x, y, s.turn, s.ko).ok;
+      const s = cur(); legal = s.turn === 1 && Engine.tryMove(s.board, x, y, s.turn, s.ko).ok;
     }
     hover = { x, y, i, legal, ver };
     const canDead = phase === 'scoring' && !replay && cur().board[i];
@@ -753,7 +774,7 @@
     {
       h: '歡迎來到九路圍棋',
       p: ['棋盤是 9×9 的線,棋子下在<b>線與線的交叉點</b>上,不是格子裡。',
-        '<b>黑棋先下</b>,雙方輪流各下一子;下了就不能移動。',
+        '<b>黑棋先下</b>,雙方輪流各下一子;下了就不能移動。你執黑先下,<b>電腦執白</b>。',
         '目標:用棋子圍出比對手更多的地盤。'],
       minis: [{ n: 5, stones: [[1, 1, 1], [3, 1, 2], [3, 3, 1], [1, 3, 2]], marks: [[2, 2, 'hint']] }]
     },
@@ -804,7 +825,7 @@
       h: '操作與功能',
       p: ['<ul><li>滑鼠移到棋盤:<b>合法</b>的位置會出現能量定位框,點一下即可落子。</li>' +
         '<li>「悔棋」回到上一手;「虛手 Pass」放棄這一手;「計分」隨時估算目前點數。</li>' +
-        '<li>「音效」可開關電子音效。快捷鍵:P 虛手、U 悔棋。</li>' +
+        '<li>「音效」與「音樂」可分別開關電子音效與背景音樂。快捷鍵:P 虛手、U 悔棋(悔棋會一次退回到你的回合)。</li>' +
         '<li>對局結束後可用「棋譜回放」逐手重播,也能匯出 SGF 棋譜。</li></ul>']
     }
   ];
@@ -844,6 +865,7 @@
   click('#bConfirm', finishGame);
   click('#bResume', undo);
   click('#bSnd', () => { const m = Snd.toggle(); $('#bSnd').textContent = m ? '音效:關' : '音效:開'; });
+  click('#bMus', () => { const on = Snd.musicToggle(); $('#bMus').textContent = on ? '音樂:開' : '音樂:關'; });
   click('#rFirst', () => { replayHalt(); replayGoto(0, false); });
   click('#rPrev', () => { replayHalt(); replayGoto(replay.idx - 1, false); });
   click('#rNext', () => { replayHalt(); replayGoto(replay.idx + 1, true); });
