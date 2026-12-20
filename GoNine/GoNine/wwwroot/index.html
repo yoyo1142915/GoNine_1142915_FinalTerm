@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>1142915+FinalTerm 九路圍棋</title>
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<canvas id="bg"></canvas>
+
+<div id="app">
+  <div id="boardWrap">
+    <canvas id="board"></canvas>
+    <div id="toast"></div>
+  </div>
+
+  <aside id="panel">
+    <h1>1142915+FinalTerm<small>九路圍棋 · NEON GO 9×9</small></h1>
+
+    <div class="players">
+      <div class="pcard" id="pB"><i class="orb b"></i><div><b>黑方</b><span id="capB">提子 0</span></div></div>
+      <div class="pcard" id="pW"><i class="orb w"></i><div><b>白方</b><span id="capW">提子 0</span></div></div>
+    </div>
+
+    <div id="status">黑方落子</div>
+
+    <div class="btns">
+      <button class="neon c1" id="bNew">新對局</button>
+      <button class="neon c2" id="bUndo">悔棋</button>
+      <button class="neon c3" id="bPass">虛手 Pass</button>
+      <button class="neon c4" id="bScore">計分</button>
+      <button class="neon c5" id="bSnd">音效:開</button>
+      <button class="neon c6" id="bHelp">新手教學</button>
+      <button class="neon c1 wide" id="bReplay" disabled>棋譜回放</button>
+    </div>
+
+    <div class="btns" id="scoreRow" hidden>
+      <button class="neon c5" id="bConfirm">確認計分</button>
+      <button class="neon c2" id="bResume">繼續對局</button>
+    </div>
+
+    <div id="replayCtl" hidden>
+      <div class="rbtns">
+        <button class="neon sm c1" id="rFirst" title="第一手">⏮</button>
+        <button class="neon sm c1" id="rPrev" title="上一手">◀</button>
+        <button class="neon sm c5" id="rPlay" title="自動播放">▶</button>
+        <button class="neon sm c1" id="rNext" title="下一手">▶|</button>
+        <button class="neon sm c1" id="rLast" title="最後一手">⏭</button>
+      </div>
+      <input type="range" id="rRange" min="0" max="0" value="0">
+      <div class="rrow">
+        <select id="rSpeed">
+          <option value="2200">慢速</option>
+          <option value="1400" selected>中速</option>
+          <option value="900">快速</option>
+        </select>
+        <button class="neon sm c4" id="rSgf">匯出 SGF</button>
+        <button class="neon sm c6" id="rExit">離開回放</button>
+      </div>
+    </div>
+
+    <div id="logTitle">棋譜</div>
+    <div id="log"></div>
+  </aside>
+</div>
+
+<div id="modal" hidden>
+  <div class="card">
+    <h2></h2>
+    <div class="body"></div>
+    <div class="actions"></div>
+  </div>
+</div>
+
+<script src="js/engine.js"></script>
+<script src="js/audio.js"></script>
+<script src="js/main.js"></script>
+</body>
+</html>
